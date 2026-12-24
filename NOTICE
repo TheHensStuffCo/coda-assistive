@@ -1,0 +1,41 @@
+Coda Assistive
+Copyright (C) 2026 Coda Assistive contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, version 3 of the License only. See the LICENSE file.
+
+The license text in LICENSE is the GNU Affero General Public License v3.0,
+Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>.
+
+Third-party components
+----------------------
+
+The v0.2 source tree has no bundled third-party code. Components used or
+planned for release builds; keep this file in sync with every dependency change
+and verify each license at lock time.
+
+Optional runtime dependencies (installed by the user, not vendored):
+  - sounddevice     - MIT          microphone capture (PortAudio)
+  - faster-whisper  - MIT          local speech recognition (CTranslate2)
+  - ctranslate2     - MIT          inference engine pulled in by faster-whisper
+  - onnxruntime     - MIT          pulled in by faster-whisper (VAD)
+  - uiautomation    - Apache-2.0   Windows UI Automation client
+  - comtypes        - MIT          pulled in by uiautomation
+  - PyGObject (python3-gi) - LGPL-2.1-or-later  optional Linux runtime dependency
+                       (AT-SPI via gi.repository.Atspi; typelib gir1.2-atspi-2.0)
+
+Development-time only (not distributed):
+  - pytest          - MIT
+
+Planned runtime components (to be added with their license texts):
+  - sherpa-onnx            - Apache-2.0        streaming speech recognition
+  - whisper.cpp            - MIT               final-pass speech recognition
+  - Silero VAD             - MIT               voice activity detection
+  - libsecret              - LGPL-2.1-or-later Linux Secret Service client (dynamic)
+  - speech-dispatcher      - LGPL-2.1-or-later Linux text-to-speech (via D-Bus)
+  - Atkinson Hyperlegible Next - SIL OFL 1.1   UI typeface
+  - Martian Mono           - SIL OFL 1.1       action-log typeface
+
+Do not link GPL or AGPL code that is incompatible with AGPL-3.0-only.
+Piper TTS (GPL-3.0+) is used, if at all, only as a separate subprocess.

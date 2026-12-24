@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Release workflow and public-document checks (no signing, draft releases, pinned actions)."""
+import pathlib
+import re
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def test_release_workflow_has_no_signpath_steps():
+    t = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "signpath" not in t.lower()
+    assert "signed-exe" not in t.lower()
+
+
+def test_release_workflow_pins_every_action_to_a_full_commit_id():
+    t = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    refs = re.findall(r"uses:\s*([\w.-]+/[\w.-]+)@(\S+)", t)
+    assert refs, "no uses: lines found"
+    for action, ref in refs:
+        assert re.fullmatch(r"[0-9a-f]{40}", ref), f"{action}@{ref} is not a full commit id"
+
+
+def test_release_workflow_creates_drafts():
+    t = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    lines = [l for l in t.splitlines() if "gh release create" in l]
+    assert lines
+    for line in lines:
+        assert "--draft" in line, line
+
+
+def test_code_signing_policy_says_unsigned():
+    t = (ROOT / "CODE_SIGNING_POLICY.md").read_text(encoding="utf-8").lower()
+    assert "unsigned" in t
+    assert "pending" not in t
+    assert "signpath foundation make" not in t
+
+
+def test_cla_has_no_signpath_sentence():
+    t = (ROOT / "CLA.md").read_text(encoding="utf-8")
+    assert "signpath" not in t.lower()
+
+
+def test_platform_matrix_signing_row_is_not_pending():
+    t = (ROOT / "docs" / "PLATFORM_MATRIX.md").read_text(encoding="utf-8")
+    rows = [l for l in t.splitlines() if l.startswith("| Signing |")]
+    assert rows
+    assert "unsigned" in rows[0].lower() and "pending" not in rows[0].lower()
+
+
+def test_ci_workflow_pins_every_action_to_a_full_commit_id():
+    t = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    refs = re.findall(r"uses:\s*([\w.-]+/[\w.-]+)@(\S+)", t)
+    assert refs, "no uses: lines found"
+    for action, ref in refs:
+        assert re.fullmatch(r"[0-9a-f]{40}", ref), f"{action}@{ref} is not a full commit id"
+
+
+def test_platform_matrix_has_no_incidents_section():
+    t = (ROOT / "docs" / "PLATFORM_MATRIX.md").read_text(encoding="utf-8")
+    assert "incident" not in t.lower()
+
+
+def test_docs_do_not_claim_no_network_without_the_model_download():
+    old_claims = (
+        "no network code anywhere",
+        "no network code, no telemetry. (yes)",
+        "no network code, no telemetry, no cloud",
+        "makes no network connections at runtime",
+        "makes no network connections, has no telemetry",
+        "there is no network code",
+    )
+    for name in ("README.md", "SECURITY.md", "CODE_SIGNING_POLICY.md",
+                 "docs/DATA_MAP.md", "docs/ARCHITECTURE.md", "docs/THREAT_MODEL.md"):
+        t = (ROOT / name).read_text(encoding="utf-8").lower()
+        for claim in old_claims:
+            assert claim not in t, f"{name} still has the unqualified claim: {claim!r}"
+        assert ("hugging face" in t or "huggingface" in t), f"{name} does not name the model source"
+        assert "first use" in t or "first-use" in t or "first time" in t, \
+            f"{name} does not say the model is downloaded on first use"
+        assert "local_files_only" in t or "local cache first" in t, \
+            f"{name} does not say the model is loaded from the local cache first"
+
+
+def test_docs_do_not_claim_signed_linux_packages():
+    for name in ("CODE_SIGNING_POLICY.md", "docs/PLATFORM_MATRIX.md", "docs/ROADMAP.md"):
+        t = (ROOT / name).read_text(encoding="utf-8").lower()
+        assert "signed apt" not in t, name
+
+
+# --- release workflow: artifact attestation in a separate release job -----------------
+
+def _release_workflow_text():
+    return (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+
+
+def _job_section(text, name):
+    m = re.search(rf"(?m)^  {re.escape(name)}:\s*$", text)
+    assert m, f"job {name!r} not found"
+    rest = text[m.end():]
+    nxt = re.search(r"(?m)^  [A-Za-z0-9_-]+:\s*$", rest)
+    return rest[:nxt.start()] if nxt else rest
+
+
+def test_release_workflow_top_permissions_are_only_contents_read():
+    t = _release_workflow_text()
+    m = re.search(r"(?m)^permissions:\s*\n((?:[ \t]+.*\n?)*)", t)
+    assert m, "top-level permissions block not found"
+    entries = [line.strip() for line in m.group(1).splitlines() if line.strip()]
+    assert entries == ["contents: read"]
+    build = _job_section(t, "build")
+    assert not re.search(r"(?m)^\s+[A-Za-z0-9-]+:\s*write\b", build), "build job has a write permission"
+
+
+def test_release_workflow_attestation_permissions_only_in_release_job():
+    t = _release_workflow_text()
+    release = _job_section(t, "release")
+    assert t.count("id-token: write") == 1
+    assert t.count("attestations: write") == 1
+    assert "id-token: write" in release
+    assert "attestations: write" in release
+    assert "id-token" not in _job_section(t, "build")
+    assert "attestations" not in _job_section(t, "build")
+
+
+def test_release_job_only_tags_needs_build_and_installs_nothing():
+    t = _release_workflow_text()
+    release = _job_section(t, "release")
+    assert re.search(r"(?m)^    if:\s*startsWith\(github\.ref, 'refs/tags/v'\)\s*$", release)
+    assert re.search(r"(?m)^    needs:\s*build\s*$", release)
+    low = release.lower()
+    for forbidden in ("pip", "npm", "setup-python"):
+        assert forbidden not in low, f"release job mentions {forbidden}"
+
+
+def test_release_workflow_attests_before_verifying_before_draft_release():
+    release = _job_section(_release_workflow_text(), "release")
+    attest = release.find("actions/attest@")
+    verify = release.find("gh attestation verify")
+    publish = release.find("gh release create")
+    assert attest != -1 and verify != -1 and publish != -1
+    assert attest < verify < publish
+
+
+def test_code_signing_policy_documents_attestation_and_stays_unsigned():
+    t = (ROOT / "CODE_SIGNING_POLICY.md").read_text(encoding="utf-8")
+    assert "gh attestation verify" in t
+    low = t.lower()
+    assert "windows builds are unsigned" in low
+    assert "no signing service is involved" not in low
+    assert "nothing is signed by this project" not in low
+    assert "the program is free of bugs" in low
+    assert "build records start with v0.8.1" in low
+    assert "v0.8.0 and earlier" in low
