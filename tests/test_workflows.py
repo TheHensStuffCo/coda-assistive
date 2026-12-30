@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Release workflow and public-document checks (no signing, draft releases, pinned actions)."""
+"""Release workflow and public-document checks (signing, draft releases, pinned actions)."""
 import pathlib
 import re
 
@@ -28,9 +28,10 @@ def test_release_workflow_creates_drafts():
         assert "--draft" in line, line
 
 
-def test_code_signing_policy_says_unsigned():
+def test_code_signing_policy_says_which_versions_are_signed():
     t = (ROOT / "CODE_SIGNING_POLICY.md").read_text(encoding="utf-8").lower()
-    assert "unsigned" in t
+    assert "the windows program is signed from v0.8.2" in t
+    assert "v0.8.1 and earlier are unsigned" in t
     assert "pending" not in t
     assert "signpath foundation make" not in t
 
@@ -141,13 +142,66 @@ def test_release_workflow_attests_before_verifying_before_draft_release():
     assert attest < verify < publish
 
 
-def test_code_signing_policy_documents_attestation_and_stays_unsigned():
+def test_code_signing_policy_documents_attestation():
     t = (ROOT / "CODE_SIGNING_POLICY.md").read_text(encoding="utf-8")
     assert "gh attestation verify" in t
     low = t.lower()
-    assert "windows builds are unsigned" in low
-    assert "no signing service is involved" not in low
-    assert "nothing is signed by this project" not in low
+    assert "windows builds are unsigned" not in low
     assert "the program is free of bugs" in low
     assert "build records start with v0.8.1" in low
-    assert "v0.8.0 and earlier" in low
+
+
+# --- signing: GitHub builds, the maintainer signs, GitHub checks and packs ---------------
+
+def _finish_workflow_text():
+    path = ROOT / ".github" / "workflows" / "finish-signed-release.yml"
+    return path.read_text(encoding="utf-8")
+
+
+def _sign_script_text():
+    return (ROOT / "scripts" / "sign-release.ps1").read_text(encoding="utf-8")
+
+
+def test_finish_workflow_pins_every_action_to_a_full_commit_id():
+    refs = re.findall(r"uses:\s*([\w.-]+/[\w.-]+)@(\S+)", _finish_workflow_text())
+    assert refs, "no uses: lines found"
+    for action, ref in refs:
+        assert re.fullmatch(r"[0-9a-f]{40}", ref), f"{action}@{ref} is not a full commit id"
+
+
+def test_finish_workflow_runs_by_hand_on_tags_and_installs_nothing():
+    t = _finish_workflow_text()
+    assert re.search(r"(?m)^on:\n  workflow_dispatch:\s*$", t)
+    assert re.search(r"(?m)^    if:\s*startsWith\(github\.ref, 'refs/tags/v'\)\s*$", t)
+    assert re.search(r"(?m)^permissions:\n  contents: read\s*$", t)
+    for forbidden in ("pip install", "npm", "choco", "winget", "setup-python"):
+        assert forbidden not in t.lower(), forbidden
+
+
+def test_finish_workflow_checks_everything_before_it_records_and_uploads():
+    t = _finish_workflow_text()
+    steps = ["isDraft", "release.yml", "Get-AuthenticodeSignature", "check_signed_exe.py",
+             "Compress-Archive", "actions/attest@", "gh release upload"]
+    places = [t.find(step) for step in steps]
+    assert -1 not in places
+    assert places == sorted(places)
+
+
+def test_signing_never_publishes_a_release():
+    for t in (_finish_workflow_text(), _sign_script_text()):
+        assert "release edit" not in t
+        assert "--draft=false" not in t
+
+
+def test_sign_script_verifies_the_build_before_it_signs():
+    t = _sign_script_text()
+    verify, ask, sign, upload = (t.find(x) for x in (
+        "attestation verify", "Read-Host", "$signtool sign", "release upload"))
+    assert -1 < verify < ask < sign < upload
+    assert "/fd SHA256" in t and "/tr http" in t and "/td SHA256" in t
+
+
+def test_both_signing_steps_expect_the_same_certificate():
+    pattern = r"\b[0-9A-F]{40}\b"
+    assert len(set(re.findall(pattern, _sign_script_text()))) == 1
+    assert re.findall(pattern, _sign_script_text()) == re.findall(pattern, _finish_workflow_text())

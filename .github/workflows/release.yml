@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 
-# Windows builds are unsigned (see CODE_SIGNING_POLICY.md). Releases are created as
-# drafts: a maintainer reviews the draft and publishes it by hand.
+# Step 1 of 3 of a release (see CODE_SIGNING_POLICY.md). This builds the files and creates
+# a draft that holds the unsigned program. The maintainer then signs that program with
+# scripts/sign-release.ps1, and finish-signed-release.yml checks it and packs the zip.
+# A maintainer reviews the finished draft and publishes it by hand.
 
 jobs:
   build:
@@ -28,14 +30,9 @@ jobs:
         run: python -m build
       - name: Build CodaAssistive.exe (PyInstaller)
         run: pyinstaller packaging/coda-assistive.spec --noconfirm --distpath dist-exe --workpath build
-      - name: Package the Windows zip
+      - name: Add the unsigned program
         shell: pwsh
-        run: |
-          $v = python -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'])"
-          New-Item -ItemType Directory -Force -Path dist\win | Out-Null
-          Copy-Item dist-exe\CodaAssistive.exe dist\win\
-          Copy-Item LICENSE, README.md dist\win\
-          Compress-Archive -Path dist\win\* -DestinationPath "dist\coda-assistive-$v-windows-x64.zip"
+        run: Copy-Item dist-exe\CodaAssistive.exe dist\CodaAssistive-unsigned.exe
       - name: Checksums
         shell: pwsh
         run: |
@@ -51,7 +48,7 @@ jobs:
           path: |
             dist/*.whl
             dist/*.tar.gz
-            dist/*.zip
+            dist/CodaAssistive-unsigned.exe
             dist/SHA256SUMS.txt
   release:
     # Only for version tags. No dependencies are installed in this job, because it can

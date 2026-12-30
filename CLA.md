@@ -17,8 +17,7 @@ By submitting a contribution to this project you ("You") agree:
 4. **Notice.** You agree to notify the maintainers if You become aware of any
    fact that would make these representations inaccurate.
 
-You retain copyright in Your contributions. The project does not use
-commercial dual-licensing while its builds are unsigned.
+You retain copyright in Your contributions. The project does not use commercial dual-licensing.
 
 Sign by adding a line to the pull request: `I have read and agree to CLA.md`
 (with your name and GitHub username), or use the CLA bot when it is enabled.

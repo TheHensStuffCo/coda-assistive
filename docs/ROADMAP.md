@@ -40,7 +40,7 @@ GlobalShortcuts provider failed to start in this setup.
 ## After v0.3
 - ~~PyInstaller packaging~~ done in v0.4.0 (`packaging/coda-assistive.spec`, one-file
   `CodaAssistive.exe` attached to the release); MSIX/installer still open.
-  Windows builds are currently unsigned.
+  The Windows program is signed from v0.8.2.
 - Wire the strip + earcons into `coda-assistive listen`; read-back with barge-in.
 - Streaming partials (sherpa-onnx) for sub-700 ms perceived latency.
 - Chinese/other languages; per-user voice adaptation ("Train my voice").

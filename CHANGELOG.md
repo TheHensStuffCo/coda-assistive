@@ -3,6 +3,10 @@
 All notable changes are documented here. The format follows Keep a Changelog;
 versions follow Semantic Versioning.
 
+## [0.8.2] — 2026-12-30
+
+- **Windows program signed from v0.8.2**: release builds are signed by the maintainer with a Certum Open Source Code Signing certificate after GitHub builds and records the program; a second GitHub workflow checks the signature and that only the signature was added, packs the zip, makes checksums and build records, and updates the draft. The app itself works the same as in v0.8.1.
+
 ## [0.8.1] — 2026-12-23
 
 - Release workflow: each release file gets a public GitHub artifact attestation (a Sigstore build record) from a separate release job; Windows builds remain unsigned. See `CODE_SIGNING_POLICY.md`.

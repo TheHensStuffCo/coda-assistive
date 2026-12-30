@@ -104,7 +104,8 @@
   (bold heading, table, picture) while a replace-everything edit is refused by design;
   Outlook compose: the window and Subject field work (read/write confirmed) but the
   body editor's paste was not confirmed in the test run — see `docs/PLATFORM_MATRIX.md`.
-- No signed Windows executable: builds are unsigned (`CODE_SIGNING_POLICY.md`); verify
-  downloads against `SHA256SUMS.txt` on the release.
+- Windows program signing: the Windows program is signed from v0.8.2
+  (`CODE_SIGNING_POLICY.md`); v0.8.1 and earlier are unsigned. Verify downloads against
+  `SHA256SUMS.txt` on the release.
 
 See `docs/THREAT_MODEL.md` for the full analysis.

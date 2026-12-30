@@ -1,61 +1,78 @@
 # Code Signing Policy
 
 Coda Assistive is an accessibility input tool for Windows and Linux.
-**Windows builds are unsigned.** The Windows program has no Windows code signature: no
-code-signing certificate is used. Separately, each release file has a build record signed through
-GitHub and Sigstore (a GitHub artifact attestation). The build record is a record of how
-the file was built; it is not a Windows code signature.
+**The Windows program is signed from v0.8.2.** v0.8.1 and earlier are unsigned.
 
-## What is unsigned
+## What is signed
 
-- Windows release artifacts (`CodaAssistive.exe` and the Windows zip) built from a tagged
-  release commit of this repository in CI have no Windows code signature. Windows will
-  still show its "Unknown publisher" warning.
-- The project does not sign the Windows program with a code-signing key. Each release
-  file has a build record signed through GitHub and Sigstore, which is separate from
-  Windows code signing. No Linux packages are published by this project at present, so
-  there is no package signing to claim; if Linux packages are published later, this
-  policy will say exactly what is and is not signed.
+- The signed file is `CodaAssistive.exe` inside the Windows zip
+  (`coda-assistive-<version>-windows-x64.zip`).
+- The Windows zip, the wheel and the source archive have no Windows signature, but each
+  release file has a build record (a GitHub artifact attestation) signed through GitHub
+  and Sigstore. A build record is a record of how the file was built; it is not a
+  Windows code signature.
+- The certificate is an Open Source Code Signing certificate from Certum. Windows shows
+  the publisher as "Open Source Developer" followed by the name of the maintainer
+  credited in `README.md`.
+- The signing key stays with Certum's cloud service (SimplySign). No private key or
+  signing password is in this repository or in GitHub.
+- No Linux packages are published by this project at present, so there is no package
+  signing to claim; if Linux packages are published later, this policy will say exactly
+  what is and is not signed.
 
-## How builds happen
+## How builds and signing happen
 
-- All release builds run in the public CI workflow (`.github/workflows/release.yml`) on
-  **GitHub-hosted runners** from a tagged commit. No artifact is built outside CI.
-- The workflow and CI pin every GitHub Action to a full commit ID.
-- The `build` job installs build packages and has read-only permissions. A separate
-  `release` job, only for `v*` tags, installs nothing; it checks the checksums, records a
-  GitHub artifact attestation for each release file, verifies the record, and creates a
-  draft release.
-- Releases are created as **drafts**; a maintainer reviews the draft and publishes it by
-  hand.
+Releases use three steps:
+1. A version tag makes the public GitHub workflow (`.github/workflows/release.yml`) on
+   GitHub-hosted runners build the wheel, the source archive and `CodaAssistive.exe`,
+   and create a draft release holding the unsigned program. Builds are made only on
+   GitHub. The workflow and CI pin every GitHub Action to a full commit ID.
+2. The maintainer runs `scripts/sign-release.ps1` on their own laptop. It checks with
+   GitHub that the program was built by the release workflow from that tag, asks for
+   confirmation, signs it, uploads the signed file to the draft and starts step 3.
+   Signing is the one step done outside GitHub.
+3. A second GitHub workflow (`.github/workflows/finish-signed-release.yml`) checks the
+   signature and certificate, checks that only the signature was added to the program
+   GitHub built, packs the zip, makes the checksums and build records, and updates the
+   draft. A maintainer reviews the draft and publishes it by hand.
 - Sources: this repository. Reproducible build instructions are in `README.md`.
-- There are no signing secrets, no HSM keys and no private keys in this repository.
+
+## What the signature proves
+
+- The Windows signature proves who signed the file and that the file has not changed
+  since it was signed. It does not prove that the program is free of bugs.
+- Windows may still show a SmartScreen warning at first, until the program becomes known.
 
 ## What the build record is
 
 - Each release file has a build record (GitHub artifact attestation) signed through
   GitHub and Sigstore. It proves which repository, commit and workflow built the file.
-- It does not prove that the program is free of bugs, and it does not mean Windows will
-  trust the file: Windows still shows its "Unknown publisher" warning because the
-  program has no Windows code signature.
-- The record is stored in a permanent public log and holds the repository, account,
-  commit and build run, with no email address.
-- Build records start with v0.8.1. Releases v0.8.0 and earlier have no build record; for
-  those, use `SHA256SUMS.txt` to check the download.
+- It does not prove that the program is free of bugs. The record is stored in a
+  permanent public log and holds the repository, account, commit and build run, with no
+  email address.
+- Build records start with v0.8.1. Releases v0.8.0 and earlier have no build record;
+  for those, use `SHA256SUMS.txt` to check the download.
 
 ## What this means for users
 
-- Windows will show an "Unknown publisher" warning when a downloaded `CodaAssistive.exe`
-  is first opened. That is expected for an unsigned build.
+- For v0.8.2 and later, you can check the Windows signature: right-click
+  `CodaAssistive.exe`, choose Properties, then Digital Signatures.
 - Verify the download against the `SHA256SUMS.txt` attached to the GitHub Release before
   running it. For releases with a build record, you can also check the record (see
   Verification).
+- The `CodaAssistive.exe` in releases v0.8.1 and earlier are unsigned; Windows may show
+  an "Unknown publisher" warning for those older releases. That is expected for an
+  unsigned build.
 
 ## Verification
 
 - Published SHA-256 hashes of each release artifact are attached to the GitHub Release
   as `SHA256SUMS.txt`. Compare with `Get-FileHash <file> -Algorithm SHA256` on Windows or
   `sha256sum <file>` on Linux.
+- Signature check in Windows: right-click `CodaAssistive.exe`, choose Properties, then
+  Digital Signatures. For v0.8.2 and later it should show a signature from the Certum
+  Open Source Code Signing certificate, with the publisher shown as "Open Source
+  Developer" followed by the name of the maintainer credited in `README.md`.
 - Build record check: this needs the GitHub CLI (`gh`) and a GitHub sign-in. Run:
 
   ```
