@@ -1,12 +1,14 @@
 # Code Signing Policy
 
 Coda Assistive is an accessibility input tool for Windows and Linux.
-**The Windows program is signed from v0.8.2.** v0.8.1 and earlier are unsigned.
+**The Windows program is signed from v0.8.2, and the installer from v0.9.0.** v0.8.1 and earlier are unsigned.
 
 ## What is signed
 
-- The signed file is `CodaAssistive.exe` inside the Windows zip
-  (`coda-assistive-<version>-windows-x64.zip`).
+- The signed files are the Windows installer
+  (`coda-assistive-<version>-windows-x64-setup.exe`), the uninstaller it adds, and the
+  program `CodaAssistive.exe`. The installer and the Windows zip
+  (`coda-assistive-<version>-windows-x64.zip`) hold the same program.
 - The Windows zip, the wheel and the source archive have no Windows signature, but each
   release file has a build record (a GitHub artifact attestation) signed through GitHub
   and Sigstore. A build record is a record of how the file was built; it is not a
@@ -22,17 +24,20 @@ Coda Assistive is an accessibility input tool for Windows and Linux.
 
 ## How builds and signing happen
 
-Releases use three steps:
+Releases use five steps:
 1. A version tag makes the public GitHub workflow (`.github/workflows/release.yml`) on
-   GitHub-hosted runners build the wheel, the source archive and `CodaAssistive.exe`,
-   and create a draft release holding the unsigned program. Builds are made only on
-   GitHub. The workflow and CI pin every GitHub Action to a full commit ID.
+   GitHub-hosted runners build the wheel, the source archive, `CodaAssistive.exe` and the
+   uninstaller, and create a draft release holding the unsigned files. Builds are made
+   only on GitHub. The workflows and CI pin every GitHub Action to a full commit ID.
 2. The maintainer runs `scripts/sign-release.ps1` on their own laptop. It checks with
-   GitHub that the program was built by the release workflow from that tag, asks for
-   confirmation, signs it, uploads the signed file to the draft and starts step 3.
-   Signing is the one step done outside GitHub.
-3. A second GitHub workflow (`.github/workflows/finish-signed-release.yml`) checks the
-   signature and certificate, checks that only the signature was added to the program
+   GitHub that the program and the uninstaller were built by the release workflow from
+   that tag, asks for confirmation, signs them, uploads them to the draft and starts step 3.
+3. A second GitHub workflow (`.github/workflows/build-installer.yml`) checks both
+   signatures, checks that only the signatures were added, and builds the installer.
+4. The same script waits for the installer, checks that GitHub built it from that tag,
+   signs it, uploads it and starts step 5. Signing is the only work done outside GitHub.
+5. A third GitHub workflow (`.github/workflows/finish-signed-release.yml`) checks the
+   signatures and certificate, checks that only the signature was added to the files
    GitHub built, packs the zip, makes the checksums and build records, and updates the
    draft. A maintainer reviews the draft and publishes it by hand.
 - Sources: this repository. Reproducible build instructions are in `README.md`.
@@ -55,7 +60,7 @@ Releases use three steps:
 
 ## What this means for users
 
-- For v0.8.2 and later, you can check the Windows signature: right-click
+- For v0.8.2 and later, you can check the Windows signature: right-click the installer or
   `CodaAssistive.exe`, choose Properties, then Digital Signatures.
 - Verify the download against the `SHA256SUMS.txt` attached to the GitHub Release before
   running it. For releases with a build record, you can also check the record (see
@@ -69,7 +74,7 @@ Releases use three steps:
 - Published SHA-256 hashes of each release artifact are attached to the GitHub Release
   as `SHA256SUMS.txt`. Compare with `Get-FileHash <file> -Algorithm SHA256` on Windows or
   `sha256sum <file>` on Linux.
-- Signature check in Windows: right-click `CodaAssistive.exe`, choose Properties, then
+- Signature check in Windows: right-click the installer or `CodaAssistive.exe`, choose Properties, then
   Digital Signatures. For v0.8.2 and later it should show a signature from the Certum
   Open Source Code Signing certificate, with the publisher shown as "Open Source
   Developer" followed by the name of the maintainer credited in `README.md`.

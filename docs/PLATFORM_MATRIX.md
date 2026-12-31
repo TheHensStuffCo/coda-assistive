@@ -13,7 +13,8 @@
 | Switch (push-to-talk) | Raw Input, device path + button (no global hook) | next (v0.2) |
 | Speech recognition | sherpa-onnx streaming + Whisper-class final pass, local | next (v0.2) |
 | Strip overlay | 64 px no-activate tool window | next (v0.2) |
-| Signing | The Windows program (`CodaAssistive.exe` inside the zip) is signed from v0.8.2 with a Certum Open Source Code Signing certificate; the zip, wheel and source archive have no Windows signature but each release file has a GitHub build record (GitHub artifact attestation, signed through GitHub and Sigstore). v0.8.1 and earlier are unsigned — see `CODE_SIGNING_POLICY.md`; verify with `SHA256SUMS.txt`, `gh attestation verify` and Windows Properties → Digital Signatures | Windows program signed from v0.8.2; v0.8.1 and earlier are unsigned; build record on release files |
+| Windows installer | Inno Setup 6, per user, no administrator; Start menu and optional desktop icon; asks the person to close Coda before an update or uninstall | done (v0.9.0) |
+| Signing | The Windows program (`CodaAssistive.exe`) is signed from v0.8.2 and the installer from v0.9.0 with a Certum Open Source Code Signing certificate; the zip, wheel and source archive have no Windows signature but each release file has a GitHub build record (GitHub artifact attestation, signed through GitHub and Sigstore). v0.8.1 and earlier are unsigned — see `CODE_SIGNING_POLICY.md`; verify with `SHA256SUMS.txt`, `gh attestation verify` and Windows Properties → Digital Signatures | Windows program signed from v0.8.2 and installer from v0.9.0; v0.8.1 and earlier are unsigned; build record on release files |
 
 ### Real-app results (Windows 11, Dec 2026)
 

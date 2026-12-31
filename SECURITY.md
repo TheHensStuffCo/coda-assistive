@@ -105,6 +105,7 @@
   Outlook compose: the window and Subject field work (read/write confirmed) but the
   body editor's paste was not confirmed in the test run — see `docs/PLATFORM_MATRIX.md`.
 - Windows program signing: the Windows program is signed from v0.8.2
+  and the installer from v0.9.0
   (`CODE_SIGNING_POLICY.md`); v0.8.1 and earlier are unsigned. Verify downloads against
   `SHA256SUMS.txt` on the release.
 

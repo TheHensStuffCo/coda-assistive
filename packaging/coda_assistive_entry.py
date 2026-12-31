@@ -49,6 +49,17 @@ def _attach_parent_console() -> None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 
+def _hold_running_mutex() -> None:
+    """Let the installer and uninstaller see that Coda is running (AppMutex in coda-assistive.iss).
+
+    Windows frees the mutex when the process ends.
+    """
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.kernel32.CreateMutexW(None, False, "CodaAssistiveRunning")
+
+
 def _windowed_error(message: str) -> None:
     if sys.platform == "win32":
         try:
@@ -63,6 +74,7 @@ def main() -> int:
     from coda_assistive.cli import main as cli_main
 
     _attach_parent_console()
+    _hold_running_mutex()
     if len(sys.argv) > 1:
         return cli_main()
     # windowed launch (double-click): no console window; show startup errors in a message box

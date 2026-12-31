@@ -8,12 +8,12 @@ Coda Assistive is a local-first voice input and editing layer for people with in
 cognition and limited dexterity (for example after a stroke). Say it, see it land,
 fix it by voice, undo anything.
 
-> **Early preview (v0.8; the Windows program is signed from v0.8.2).** Interfaces may change. Formerly named "Coda";
+> **Early preview (v0.9; the Windows program is signed from v0.8.2).** Interfaces may change. Formerly named "Coda";
 > renamed to **Coda Assistive** in v0.5.0 (there is an unrelated product at coda.io).
 > Windows is the primary platform; **Linux support is experimental** (see Platform below).
 > Signing details: [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
 
-## What works today (v0.8)
+## What works today (v0.9)
 
 | Verb | Implemented | Notes |
 |---|---|---|
@@ -25,15 +25,20 @@ fix it by voice, undo anything.
 ### Download
 
 - **Releases:** https://github.com/TheHensStuffCo/coda-assistive/releases —
-  - `coda-assistive-0.8.2-windows-x64.zip` — one-file Windows `CodaAssistive.exe` (CLI, UI
+  - `coda-assistive-0.9.0-windows-x64-setup.exe` — the Windows installer, the easiest choice.
+    It installs Coda Assistive for you only (no administrator needed), adds it to the Start
+    menu and, if you like, the desktop. Run a newer installer to update. Remove it in Windows
+    Settings, under Apps; it asks whether to remove your settings and the speech model too.
+  - `coda-assistive-0.9.0-windows-x64.zip` — the same Windows program without an installer:
+    one-file `CodaAssistive.exe` (CLI, UI
     Automation adapter, microphone + faster-whisper). Unzip and double-click `CodaAssistive.exe`:
     the Coda Assistive window opens (Enter or Ctrl+Alt+Shift+F12 starts/stops talking).
     Command line: `CodaAssistive.exe demo | repl | listen | toggle | config | version`. Settings (speech model, hotkey): the Settings… button in the window, or `coda-assistive config --model small.en --hotkey ctrl+alt+f9` (%APPDATA%\CodaAssistive\config.json).
-  - `coda_assistive-0.8.2-py3-none-any.whl` (Python >= 3.12) and the source tarball,
+  - `coda_assistive-0.9.0-py3-none-any.whl` (Python >= 3.12) and the source tarball,
   - `SHA256SUMS.txt` — check every download against it. Each release file also has a
     GitHub build record — see [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
-- pip: `python -m pip install coda_assistive-0.8.2-py3-none-any.whl`, then `coda-assistive demo`.
-- The Windows program is signed from v0.8.2 — see [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
+- pip: `python -m pip install coda_assistive-0.9.0-py3-none-any.whl`, then `coda-assistive demo`.
+- The Windows program is signed from v0.8.2, and the installer from v0.9.0 — see [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
 
 ### Quickstart
 
@@ -188,7 +193,7 @@ Details: [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/DATA_MAP.md`](
   Not "or later". No commercial dual-licensing. See [`NOTICE`](NOTICE) for
   third-party components.
 - **Contributions:** sign the [`CLA.md`](CLA.md); see [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- **Code signing:** The Windows program is signed from v0.8.2. Each release file has a
-  GitHub build record; see [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
+- **Code signing:** The Windows program is signed from v0.8.2, and the installer from
+  v0.9.0. Each release file has a GitHub build record; see [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
 - This is accessibility / input software, **not a medical device**. No claims of
   treatment, rehabilitation or diagnosis.

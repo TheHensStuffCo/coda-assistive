@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 
-# Step 1 of 3 of a release (see CODE_SIGNING_POLICY.md). This builds the files and creates
-# a draft that holds the unsigned program. The maintainer then signs that program with
-# scripts/sign-release.ps1, and finish-signed-release.yml checks it and packs the zip.
-# A maintainer reviews the finished draft and publishes it by hand.
+# Step 1 of 5 of a release (see CODE_SIGNING_POLICY.md). This builds the files and creates
+# a draft that holds the unsigned program and uninstaller. The maintainer then runs
+# scripts/sign-release.ps1, which signs them and starts build-installer.yml and
+# finish-signed-release.yml. A maintainer reviews the finished draft and publishes it by hand.
 
 jobs:
   build:
@@ -33,6 +33,11 @@ jobs:
       - name: Add the unsigned program
         shell: pwsh
         run: Copy-Item dist-exe\CodaAssistive.exe dist\CodaAssistive-unsigned.exe
+      - name: Add the unsigned uninstaller (Inno Setup)
+        shell: pwsh
+        run: |
+          packaging\build-installer.ps1 -ProgramExe dist-exe\CodaAssistive.exe -OutputDir out
+          Copy-Item out\Uninstall-unsigned.exe dist
       - name: Checksums
         shell: pwsh
         run: |
@@ -49,6 +54,7 @@ jobs:
             dist/*.whl
             dist/*.tar.gz
             dist/CodaAssistive-unsigned.exe
+            dist/Uninstall-unsigned.exe
             dist/SHA256SUMS.txt
   release:
     # Only for version tags. No dependencies are installed in this job, because it can

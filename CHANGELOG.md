@@ -3,6 +3,12 @@
 All notable changes are documented here. The format follows Keep a Changelog;
 versions follow Semantic Versioning.
 
+## [0.9.0] — 2026-12-31
+
+- **Windows installer** (`packaging/coda-assistive.iss`, Inno Setup): installs for the current user without an administrator, adds a Start menu entry and an optional desktop icon, updates an older installed version in place, and is removed in Windows Settings. The uninstaller asks whether to remove the settings and the downloaded speech model; the default is to keep them. The zip is still available.
+- The program tells Windows that it is running, so an update or uninstall asks you to close Coda first.
+- The installer and the uninstaller are signed as well as the program. GitHub builds all three; see `CODE_SIGNING_POLICY.md`.
+
 ## [0.8.2] — 2026-12-30
 
 - **Windows program signed from v0.8.2**: release builds are signed by the maintainer with a Certum Open Source Code Signing certificate after GitHub builds and records the program; a second GitHub workflow checks the signature and that only the signature was added, packs the zip, makes checksums and build records, and updates the draft. The app itself works the same as in v0.8.1.

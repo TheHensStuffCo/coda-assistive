@@ -1,0 +1,59 @@
+name: Build installer
+
+# Step 3 of 5 of a release (see CODE_SIGNING_POLICY.md). scripts/sign-release.ps1 starts it on
+# the version tag, after the maintainer has signed the program and the uninstaller. It checks
+# both, builds the installer around them and adds it to the draft, still unsigned.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    # Only for version tags. Nothing is installed in this job, because it can request a
+    # Sigstore certificate and write releases. Inno Setup is part of GitHub's Windows image.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Download the draft
+        run: |
+          $draft = gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --json isDraft --jq .isDraft
+          if ($draft -ne 'true') { throw 'The release is not a draft.' }
+          gh release download $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --dir draft
+          if ($LASTEXITCODE) { throw 'The download failed.' }
+      - name: Check that GitHub built the unsigned files
+        run: |
+          $commit = git rev-parse HEAD
+          foreach ($file in 'draft\CodaAssistive-unsigned.exe', 'draft\Uninstall-unsigned.exe') {
+            gh attestation verify $file --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref $env:GITHUB_REF --source-digest $commit
+            if ($LASTEXITCODE) { throw "No build record for $file" }
+          }
+      - name: Check the signatures
+        run: |
+          foreach ($name in 'CodaAssistive', 'Uninstall') {
+            scripts\check-signed.ps1 -Unsigned "draft\$name-unsigned.exe" -Signed "draft\$name-signed.exe"
+          }
+      - name: Build the installer
+        run: packaging\build-installer.ps1 -ProgramExe draft\CodaAssistive-signed.exe -SignedUninstaller draft\Uninstall-signed.exe -OutputDir out
+      - name: Record where the installer was built (Sigstore)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/CodaAssistive-setup-unsigned.exe
+      - name: Add the unsigned installer to the draft
+        run: |
+          gh release upload $env:GITHUB_REF_NAME out\CodaAssistive-setup-unsigned.exe --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE) { throw 'The upload failed.' }

@@ -1,18 +1,15 @@
 name: Finish signed release
 
-# Step 3 of 3 of a release (see CODE_SIGNING_POLICY.md). Run it on the version tag, after
-# the maintainer has signed the program. It checks the signature, checks that the signed
-# program is the one GitHub built, packs the zip and updates the draft. It never publishes.
+# Step 5 of 5 of a release (see CODE_SIGNING_POLICY.md). scripts/sign-release.ps1 starts it on
+# the version tag, after the maintainer has signed the installer. It checks the signatures,
+# checks that the signed files are the ones GitHub built, packs the zip and updates the
+# draft. It never publishes.
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-env:
-  # The maintainer's Certum certificate. It changes when the certificate is renewed.
-  SIGNER_THUMBPRINT: C41748A01A674AD3DF72CE25CCB7E6B34FCED1C9
 
 jobs:
   finish:
@@ -45,24 +42,23 @@ jobs:
           $commit = git rev-parse HEAD
           $files = @('draft\CodaAssistive-unsigned.exe') + @(Get-ChildItem draft\*.whl, draft\*.tar.gz | ForEach-Object FullName)
           if ($files.Count -ne 3) { throw 'The draft does not hold the expected files.' }
+          $workflows = "$env:GITHUB_REPOSITORY/.github/workflows"
           foreach ($file in $files) {
-            gh attestation verify $file --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref $env:GITHUB_REF --source-digest $commit
+            gh attestation verify $file --repo $env:GITHUB_REPOSITORY --signer-workflow "$workflows/release.yml" --source-ref $env:GITHUB_REF --source-digest $commit
             if ($LASTEXITCODE) { throw "No build record for $file" }
           }
-      - name: Check the signature
+          gh attestation verify draft\CodaAssistive-setup-unsigned.exe --repo $env:GITHUB_REPOSITORY --signer-workflow "$workflows/build-installer.yml" --source-ref $env:GITHUB_REF --source-digest $commit
+          if ($LASTEXITCODE) { throw 'No build record for the installer' }
+      - name: Check the signatures
         run: |
-          $signature = Get-AuthenticodeSignature draft\CodaAssistive-signed.exe
-          if ($signature.Status -ne 'Valid') { throw "Signature status: $($signature.Status)" }
-          if ($signature.SignerCertificate.Thumbprint -ne $env:SIGNER_THUMBPRINT) { throw 'Signed with another certificate.' }
-          if (-not $signature.TimeStamperCertificate) { throw 'The signature has no timestamp.' }
-      - name: Check that only the signature was added
-        run: |
-          python -I scripts\check_signed_exe.py draft\CodaAssistive-unsigned.exe draft\CodaAssistive-signed.exe
-          if ($LASTEXITCODE) { throw 'The signed program is not the one GitHub built.' }
+          foreach ($name in 'CodaAssistive', 'CodaAssistive-setup') {
+            scripts\check-signed.ps1 -Unsigned "draft\$name-unsigned.exe" -Signed "draft\$name-signed.exe"
+          }
       - name: Pack the zip and write the checksums
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           New-Item -ItemType Directory pack, dist | Out-Null
+          Copy-Item draft\CodaAssistive-setup-signed.exe "dist\coda-assistive-$version-windows-x64-setup.exe"
           Copy-Item draft\CodaAssistive-signed.exe pack\CodaAssistive.exe
           Copy-Item LICENSE, README.md pack
           Compress-Archive -Path pack\* -DestinationPath "dist\coda-assistive-$version-windows-x64.zip"
@@ -84,9 +80,9 @@ jobs:
           }
       - name: Update the draft
         run: |
-          gh release upload $env:GITHUB_REF_NAME (Get-ChildItem dist\*.zip).FullName dist\SHA256SUMS.txt --clobber --repo $env:GITHUB_REPOSITORY
+          gh release upload $env:GITHUB_REF_NAME (Get-ChildItem dist\*.exe, dist\*.zip).FullName dist\SHA256SUMS.txt --clobber --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE) { throw 'The upload failed.' }
-          foreach ($name in 'CodaAssistive-unsigned.exe', 'CodaAssistive-signed.exe') {
+          foreach ($name in (Get-ChildItem draft\*-unsigned.exe, draft\*-signed.exe).Name) {
             gh release delete-asset $env:GITHUB_REF_NAME $name --yes --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE) { throw "Could not remove $name from the draft." }
           }

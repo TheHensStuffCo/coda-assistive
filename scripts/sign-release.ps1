@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Step 2 of 3 of a release (see CODE_SIGNING_POLICY.md). The maintainer runs this by hand,
-# after connecting SimplySign Desktop. It downloads the unsigned program from the draft,
-# checks that GitHub built it from the tag, signs it, uploads it and starts step 3.
+# Steps 2 and 4 of 5 of a release (see CODE_SIGNING_POLICY.md). The maintainer runs this by
+# hand, after connecting SimplySign Desktop. It signs the program and the uninstaller, waits
+# while GitHub builds the installer around them (step 3), signs the installer and starts
+# step 5. Before signing a file it checks that GitHub built it from the tag.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1 -Tag v0.8.2
+#   powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1 -Tag v0.9.0
 
 # Programs on this PC may be able to use the certificate while SimplySign is connected.
 # Name the ones to close first with -MustBeClosed.
@@ -15,7 +16,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = 'TheHensStuffCo/coda-assistive'
-# The maintainer's Certum certificate. Also change it in finish-signed-release.yml.
+# The maintainer's Certum certificate. Also change it in check-signed.ps1.
 $thumbprint = 'C41748A01A674AD3DF72CE25CCB7E6B34FCED1C9'
 
 function Assert-Success([string]$message) {
@@ -46,23 +47,20 @@ $commit = & $gh api "repos/$repo/commits/$Tag" --jq .sha
 Assert-Success "Could not read the commit of $Tag."
 
 $folder = Join-Path ([IO.Path]::GetTempPath()) "coda-sign-$([guid]::NewGuid())"
-New-Item -ItemType Directory $folder | Out-Null
-try {
-    $unsigned = Join-Path $folder 'CodaAssistive-unsigned.exe'
-    $signed = Join-Path $folder 'CodaAssistive-signed.exe'
 
-    & $gh release download $Tag --repo $repo --pattern 'CodaAssistive-unsigned.exe' --dir $folder
-    Assert-Success 'The download failed.'
-    & $gh attestation verify $unsigned --repo $repo --signer-workflow "$repo/.github/workflows/release.yml" --source-ref "refs/tags/$Tag" --source-digest $commit
-    Assert-Success 'GitHub did not build this file from the tag. Do not sign it.'
+function Get-BuiltFile([string]$name, [string]$workflow) {
+    & $gh release download $Tag --repo $repo --pattern $name --dir $folder
+    Assert-Success "Could not download $name."
+    & $gh attestation verify (Join-Path $folder $name) --repo $repo --signer-workflow "$repo/.github/workflows/$workflow" --source-ref "refs/tags/$Tag" --source-digest $commit
+    Assert-Success "GitHub did not build $name from the tag. Do not sign it."
+}
 
-    Write-Host ''
-    Write-Host "Coda Assistive $Tag, built by GitHub from commit $commit"
-    if ((Read-Host 'Type SIGN to sign it') -cne 'SIGN') { throw 'Stopped. Nothing was signed.' }
-
-    Copy-Item $unsigned $signed
+# Signs NAME-unsigned.exe as NAME-signed.exe and adds it to the draft.
+function Add-SignedFile([string]$name) {
+    $signed = Join-Path $folder "$name-signed.exe"
+    Copy-Item (Join-Path $folder "$name-unsigned.exe") $signed
     & $signtool sign /sha1 $thumbprint /fd SHA256 /tr http://time.certum.pl /td SHA256 /d 'Coda Assistive' $signed
-    Assert-Success 'Signing failed.'
+    Assert-Success "Signing $name failed."
 
     $signature = Get-AuthenticodeSignature $signed
     if ($signature.Status -ne 'Valid') { throw "Signature status: $($signature.Status)" }
@@ -70,9 +68,46 @@ try {
     if (-not $signature.TimeStamperCertificate) { throw 'The signature has no timestamp.' }
 
     & $gh release upload $Tag $signed --clobber --repo $repo
-    Assert-Success 'The upload failed.'
+    Assert-Success "Could not upload $name."
+}
+
+function Get-InstallerRun {
+    $id = & $gh run list --workflow build-installer.yml --event workflow_dispatch --commit $commit --limit 1 --repo $repo --json databaseId --jq '.[].databaseId'
+    Assert-Success 'Could not read the GitHub runs.'
+    $id
+}
+
+New-Item -ItemType Directory $folder | Out-Null
+try {
+    Get-BuiltFile 'CodaAssistive-unsigned.exe' 'release.yml'
+    Get-BuiltFile 'Uninstall-unsigned.exe' 'release.yml'
+
+    Write-Host ''
+    Write-Host "Coda Assistive $Tag, built by GitHub from commit $commit"
+    Write-Host 'This signs the program and the uninstaller, waits a few minutes for GitHub to build'
+    Write-Host 'the installer, then signs the installer. Keep SimplySign connected until the end.'
+    if ((Read-Host 'Type SIGN to sign them') -cne 'SIGN') { throw 'Stopped. Nothing was signed.' }
+
+    Add-SignedFile 'CodaAssistive'
+    Add-SignedFile 'Uninstall'
+
+    $before = Get-InstallerRun
+    & $gh workflow run build-installer.yml --ref $Tag --repo $repo
+    Assert-Success 'The signed files are uploaded, but GitHub did not start building the installer.'
+    Write-Host 'GitHub is building the installer. Please wait.'
+    $run = $before
+    for ($try = 0; $run -eq $before; $try++) {
+        if ($try -ge 24) { throw 'GitHub did not start building the installer.' }
+        Start-Sleep -Seconds 5
+        $run = Get-InstallerRun
+    }
+    & $gh run watch $run --exit-status --interval 15 --repo $repo | Out-Null
+    Assert-Success "GitHub could not build the installer. See https://github.com/$repo/actions/runs/$run"
+
+    Get-BuiltFile 'CodaAssistive-setup-unsigned.exe' 'build-installer.yml'
+    Add-SignedFile 'CodaAssistive-setup'
     & $gh workflow run finish-signed-release.yml --ref $Tag --repo $repo
-    Assert-Success 'The signed file is uploaded, but step 3 did not start.'
+    Assert-Success 'The signed files are uploaded, but the last step did not start.'
 }
 finally {
     Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue

@@ -2,6 +2,9 @@
 """Release workflow and public-document checks (signing, draft releases, pinned actions)."""
 import pathlib
 import re
+import sys
+
+import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -30,7 +33,7 @@ def test_release_workflow_creates_drafts():
 
 def test_code_signing_policy_says_which_versions_are_signed():
     t = (ROOT / "CODE_SIGNING_POLICY.md").read_text(encoding="utf-8").lower()
-    assert "the windows program is signed from v0.8.2" in t
+    assert "the windows program is signed from v0.8.2, and the installer from v0.9.0" in t
     assert "v0.8.1 and earlier are unsigned" in t
     assert "pending" not in t
     assert "signpath foundation make" not in t
@@ -180,7 +183,7 @@ def test_finish_workflow_runs_by_hand_on_tags_and_installs_nothing():
 
 def test_finish_workflow_checks_everything_before_it_records_and_uploads():
     t = _finish_workflow_text()
-    steps = ["isDraft", "release.yml", "Get-AuthenticodeSignature", "check_signed_exe.py",
+    steps = ["isDraft", "release.yml", "build-installer.yml", "check-signed.ps1",
              "Compress-Archive", "actions/attest@", "gh release upload"]
     places = [t.find(step) for step in steps]
     assert -1 not in places
@@ -188,20 +191,104 @@ def test_finish_workflow_checks_everything_before_it_records_and_uploads():
 
 
 def test_signing_never_publishes_a_release():
-    for t in (_finish_workflow_text(), _sign_script_text()):
+    for t in (_finish_workflow_text(), _installer_workflow_text(), _sign_script_text()):
         assert "release edit" not in t
         assert "--draft=false" not in t
 
 
 def test_sign_script_verifies_the_build_before_it_signs():
     t = _sign_script_text()
-    verify, ask, sign, upload = (t.find(x) for x in (
-        "attestation verify", "Read-Host", "$signtool sign", "release upload"))
-    assert -1 < verify < ask < sign < upload
+    get, add = t.index("function Get-BuiltFile"), t.index("function Add-SignedFile")
+    assert get < t.index("attestation verify") < add < t.index("$signtool sign") < t.index("release upload")
+    steps = ["Get-BuiltFile 'CodaAssistive-unsigned.exe'", "Get-BuiltFile 'Uninstall-unsigned.exe'",
+             "Read-Host", "Add-SignedFile 'CodaAssistive'", "Add-SignedFile 'Uninstall'",
+             "workflow run build-installer.yml", "Get-BuiltFile 'CodaAssistive-setup-unsigned.exe'",
+             "Add-SignedFile 'CodaAssistive-setup'", "workflow run finish-signed-release.yml"]
+    places = [t.find(step) for step in steps]
+    assert -1 not in places
+    assert places == sorted(places)
     assert "/fd SHA256" in t and "/tr http" in t and "/td SHA256" in t
 
 
 def test_both_signing_steps_expect_the_same_certificate():
     pattern = r"\b[0-9A-F]{40}\b"
     assert len(set(re.findall(pattern, _sign_script_text()))) == 1
-    assert re.findall(pattern, _sign_script_text()) == re.findall(pattern, _finish_workflow_text())
+    assert re.findall(pattern, _sign_script_text()) == re.findall(pattern, _check_script_text())
+
+
+# --- Windows installer -------------------------------------------------------------------
+
+def _installer_workflow_text():
+    return (ROOT / ".github" / "workflows" / "build-installer.yml").read_text(encoding="utf-8")
+
+
+def _check_script_text():
+    return (ROOT / "scripts" / "check-signed.ps1").read_text(encoding="utf-8")
+
+
+def _installer_script_text():
+    return (ROOT / "packaging" / "coda-assistive.iss").read_text(encoding="utf-8")
+
+
+def test_installer_workflow_pins_every_action_to_a_full_commit_id():
+    refs = re.findall(r"uses:\s*([\w.-]+/[\w.-]+)@(\S+)", _installer_workflow_text())
+    assert refs, "no uses: lines found"
+    for action, ref in refs:
+        assert re.fullmatch(r"[0-9a-f]{40}", ref), f"{action}@{ref} is not a full commit id"
+
+
+def test_installer_workflow_runs_by_hand_on_tags_and_installs_nothing():
+    t = _installer_workflow_text()
+    assert re.search(r"(?m)^on:\n  workflow_dispatch:\s*$", t)
+    assert re.search(r"(?m)^    if:\s*startsWith\(github\.ref, 'refs/tags/v'\)\s*$", t)
+    assert re.search(r"(?m)^permissions:\n  contents: read\s*$", t)
+    for forbidden in ("pip install", "npm", "choco", "winget", "setup-python"):
+        assert forbidden not in t.lower(), forbidden
+
+
+def test_installer_workflow_checks_both_files_before_it_builds():
+    t = _installer_workflow_text()
+    steps = ["isDraft", "release.yml", "check-signed.ps1", "build-installer.ps1",
+             "actions/attest@", "gh release upload"]
+    places = [t.find(step) for step in steps]
+    assert -1 not in places
+    assert places == sorted(places)
+
+
+def test_signature_check_covers_signer_timestamp_and_contents():
+    t = _check_script_text()
+    for part in ("Get-AuthenticodeSignature", "'Valid'", "Thumbprint -ne $thumbprint",
+                 "TimeStamperCertificate", "check_signed_exe.py"):
+        assert part in t, part
+
+
+def test_installer_is_per_user_and_signs_its_uninstaller():
+    t = _installer_script_text()
+    assert "PrivilegesRequired=lowest" in t
+    assert "SignedUninstaller=yes" in t
+    assert "MB_DEFBUTTON2, IDNO" in t   # keeping settings is the default, also when silent
+
+
+def test_installer_and_program_use_the_same_running_mutex():
+    entry = (ROOT / "packaging" / "coda_assistive_entry.py").read_text(encoding="utf-8")
+    name = re.search(r"(?m)^AppMutex=(\w+)$", _installer_script_text()).group(1)
+    assert f'CreateMutexW(None, False, "{name}")' in entry
+
+
+def test_uninstaller_removes_exactly_the_models_coda_offers():
+    from coda_assistive.config import MODELS
+    assert re.findall(r"RemoveSpeechModel\('([^']+)'\);", _installer_script_text()) == MODELS
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_running_program_holds_the_mutex():
+    import ctypes
+    import importlib.util
+    path = ROOT / "packaging" / "coda_assistive_entry.py"
+    spec = importlib.util.spec_from_file_location("coda_entry", path)
+    entry = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(entry)
+    entry._hold_running_mutex()
+    handle = ctypes.windll.kernel32.OpenMutexW(0x00100000, False, "CodaAssistiveRunning")
+    assert handle
+    ctypes.windll.kernel32.CloseHandle(handle)
